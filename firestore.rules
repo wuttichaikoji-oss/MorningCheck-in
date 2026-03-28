@@ -1,0 +1,106 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ========================================================================
+    // HELPER FUNCTIONS
+    // ========================================================================
+    
+    // Check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Check if user is owner of a user document
+    function isUserOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    // ========================================================================
+    // SETTINGS COLLECTION
+    // ========================================================================
+    
+    match /settings/{document=**} {
+      allow read: if isAuthenticated();
+      allow write: if false; // Only via Cloud Functions
+    }
+    
+    // ========================================================================
+    // GUEST_DAILY COLLECTION
+    // ========================================================================
+    
+    match /guest_daily/{document=**} {
+      allow read: if isAuthenticated();
+      allow write: if false; // Only via Cloud Functions
+    }
+    
+    // ========================================================================
+    // CARD_BINDINGS COLLECTION
+    // ========================================================================
+    
+    match /card_bindings/{cardCode} {
+      // Anyone authenticated can read card bindings
+      allow read: if isAuthenticated();
+      
+      // Write operations go through app.js transaction logic
+      // Firestore will validate based on auth token permissions
+      allow write: if isAuthenticated();
+    }
+    
+    // ========================================================================
+    // ROOM_CHECKIN_DAILY COLLECTION
+    // ========================================================================
+    
+    match /room_checkin_daily/{document=**} {
+      // Read check-in status
+      allow read: if isAuthenticated();
+      
+      // Write via app.js transaction logic
+      allow write: if isAuthenticated();
+    }
+    
+    // ========================================================================
+    // BREAKFAST_LOGS COLLECTION
+    // ========================================================================
+    
+    match /breakfast_logs/{document=**} {
+      // Read logs
+      allow read: if isAuthenticated();
+      
+      // Write logs (created by app.js)
+      allow create: if isAuthenticated() && 
+                      request.resource.data.business_date != null &&
+                      request.resource.data.scan_time != null;
+      
+      // Cannot update or delete logs
+      allow update: if false;
+      allow delete: if false;
+    }
+    
+    // ========================================================================
+    // CARD_HISTORY COLLECTION
+    // ========================================================================
+    
+    match /card_history/{document=**} {
+      // Read card history
+      allow read: if isAuthenticated();
+      
+      // Write history (created by app.js)
+      allow create: if isAuthenticated() &&
+                      request.resource.data.action != null &&
+                      request.resource.data.card_code != null;
+      
+      // Cannot update or delete history
+      allow update: if false;
+      allow delete: if false;
+    }
+    
+    // ========================================================================
+    // DENY ALL OTHER COLLECTIONS
+    // ========================================================================
+    
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

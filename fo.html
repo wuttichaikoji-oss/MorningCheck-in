@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Front Office - Card Management</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🏨 Front Office - Card Management</h1>
+      <div class="user-info">
+        <span id="userName">Not logged in</span>
+        <button id="logoutBtn" class="btn btn-secondary">Logout</button>
+        <a href="index.html" class="btn btn-secondary">Back</a>
+      </div>
+    </header>
+
+    <main>
+      <div class="grid grid-2">
+        <!-- Search Room Section -->
+        <div class="card">
+          <div class="card-header">
+            <h2>🔍 Search Room</h2>
+          </div>
+          <div class="card-body p-lg">
+            <div class="form-group">
+              <label for="searchRoom">Room Number:</label>
+              <input type="text" id="searchRoom" placeholder="e.g., A105" autocomplete="off">
+            </div>
+            <button id="searchBtn" class="btn btn-primary btn-block">Search</button>
+            <div id="searchError" class="error-msg"></div>
+            <div id="searchResult" class="mt-lg" style="display:none;">
+              <div class="card">
+                <h3 id="roomName">-</h3>
+                <table>
+                  <tr>
+                    <th>Field</th>
+                    <th>Value</th>
+                  </tr>
+                  <tr>
+                    <td>Room No</td>
+                    <td id="roomNo">-</td>
+                  </tr>
+                  <tr>
+                    <td>Guest Name</td>
+                    <td id="guestName">-</td>
+                  </tr>
+                  <tr>
+                    <td>Pax</td>
+                    <td id="guestPax">-</td>
+                  </tr>
+                  <tr>
+                    <td>Package</td>
+                    <td id="guestPackage">-</td>
+                  </tr>
+                  <tr>
+                    <td>Breakfast Eligible</td>
+                    <td id="breakfastEligible">-</td>
+                  </tr>
+                  <tr>
+                    <td>Checked In Today</td>
+                    <td id="checkedInStatus">-</td>
+                  </tr>
+                  <tr>
+                    <td>Card Slot 1</td>
+                    <td id="cardSlot1">-</td>
+                  </tr>
+                  <tr>
+                    <td>Card Slot 2</td>
+                    <td id="cardSlot2">-</td>
+                  </tr>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card Operations Section -->
+        <div class="card">
+          <div class="card-header">
+            <h2>💳 Card Operations</h2>
+          </div>
+          <div class="card-body p-lg">
+            <div class="form-group">
+              <label for="opCardCode">Card Code:</label>
+              <input type="text" id="opCardCode" placeholder="Scan or enter card code" autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label for="opRoomNo">Room Number:</label>
+              <input type="text" id="opRoomNo" placeholder="e.g., A105" autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label for="operation">Operation:</label>
+              <select id="operation">
+                <option value="">-- Select Operation --</option>
+                <option value="assign">Assign Card to Room</option>
+                <option value="reassign">Reassign Card to Another Room</option>
+                <option value="clear">Clear Card</option>
+              </select>
+            </div>
+            <button id="executeBtn" class="btn btn-success btn-block">Execute</button>
+            <div id="opError" class="error-msg"></div>
+            <div id="opSuccess" class="success-msg"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Operation Result -->
+      <div id="operationResult" class="card" style="display:none;">
+        <div class="card-header">
+          <h2>📋 Operation Result</h2>
+        </div>
+        <div class="card-body p-lg">
+          <div id="resultContent"></div>
+          <button id="clearResultBtn" class="btn btn-secondary btn-sm mt-lg">Clear</button>
+        </div>
+      </div>
+
+      <!-- Card History -->
+      <div id="cardHistorySection" class="card" style="display:none;">
+        <div class="card-header">
+          <h2>📜 Card History</h2>
+        </div>
+        <div class="card-body p-lg">
+          <table id="historyTable" style="display:none;">
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Action</th>
+                <th>From Room</th>
+                <th>To Room</th>
+                <th>Done By</th>
+                <th>Remarks</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody">
+            </tbody>
+          </table>
+          <div id="noHistory" class="text-center text-muted">No history found for this card</div>
+        </div>
+      </div>
+    </main>
+
+    <footer>
+      <p>© 2026 Front Office - Card Management System</p>
+    </footer>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+    import { getAuth, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+    import { getFirestore } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+    import { firebaseConfig } from "./firebase-config.js";
+    import {
+      searchRoom,
+      assignCardTx,
+      reassignCardTx,
+      clearCardTx,
+      getCardHistory
+    } from "./app.js";
+
+    // Initialize Firebase
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const logoutBtn = document.getElementById("logoutBtn");
+    const userName = document.getElementById("userName");
+    const searchBtn = document.getElementById("searchBtn");
+    const searchRoom_input = document.getElementById("searchRoom");
+    const searchError = document.getElementById("searchError");
+    const executeBtn = document.getElementById("executeBtn");
+    const opCardCode = document.getElementById("opCardCode");
+    const opRoomNo = document.getElementById("opRoomNo");
+    const operation = document.getElementById("operation");
+    const opError = document.getElementById("opError");
+    const opSuccess = document.getElementById("opSuccess");
+
+    let currentUser = null;
+
+    // Auth state
+    onAuthStateChanged(auth, (user) => {
+      if (!user) {
+        window.location.href = "index.html";
+      } else {
+        currentUser = user;
+        userName.textContent = user.email;
+      }
+    });
+
+    // Logout
+    logoutBtn.addEventListener("click", async () => {
+      await signOut(auth);
+    });
+
+    // Search Room
+    searchBtn.addEventListener("click", async () => {
+      searchError.textContent = "";
+      const roomNo = searchRoom_input.value.trim();
+
+      if (!roomNo) {
+        searchError.textContent = "Please enter room number";
+        return;
+      }
+
+      try {
+        const result = await searchRoom(db, roomNo);
+        if (result.ok) {
+          document.getElementById("roomNo").textContent = result.room_no;
+          document.getElementById("roomName").textContent = `${result.room_no} - ${result.guest_name}`;
+          document.getElementById("guestName").textContent = result.guest_name;
+          document.getElementById("guestPax").textContent = result.pax;
+          document.getElementById("guestPackage").textContent = result.package;
+          document.getElementById("breakfastEligible").textContent = result.breakfast_eligible ? "✅ Yes" : "❌ No";
+          document.getElementById("checkedInStatus").textContent = result.checked_in_today ? "✅ Checked In" : "⏳ Pending";
+          document.getElementById("cardSlot1").textContent = result.card_slot_1;
+          document.getElementById("cardSlot2").textContent = result.card_slot_2;
+          document.getElementById("searchResult").style.display = "block";
+        }
+      } catch (err) {
+        searchError.textContent = err.message || "Error searching room";
+      }
+    });
+
+    // Enter key for search
+    searchRoom_input.addEventListener("keypress", (e) => {
+      if (e.key === "Enter") searchBtn.click();
+    });
+
+    // Execute Card Operation
+    executeBtn.addEventListener("click", async () => {
+      opError.textContent = "";
+      opSuccess.textContent = "";
+      const op = operation.value;
+      const cardCode = opCardCode.value.trim();
+      const roomNo = opRoomNo.value.trim();
+
+      if (!op) {
+        opError.textContent = "Please select an operation";
+        return;
+      }
+
+      try {
+        let result;
+
+        if (op === "assign") {
+          result = await assignCardTx({
+            db,
+            userId: currentUser.uid,
+            cardCodeInput: cardCode,
+            roomInput: roomNo
+          });
+        } else if (op === "reassign") {
+          result = await reassignCardTx({
+            db,
+            userId: currentUser.uid,
+            cardCodeInput: cardCode,
+            roomInput: roomNo
+          });
+        } else if (op === "clear") {
+          result = await clearCardTx({
+            db,
+            userId: currentUser.uid,
+            cardCodeInput: cardCode
+          });
+        }
+
+        if (result.ok) {
+          opSuccess.textContent = `✅ ${result.message}`;
+          opCardCode.value = "";
+          opRoomNo.value = "";
+          operation.value = "";
+
+          // Load card history
+          try {
+            const history = await getCardHistory(db, cardCode);
+            displayCardHistory(cardCode, history);
+          } catch (e) {
+            console.log("History read error:", e);
+          }
+        }
+      } catch (err) {
+        opError.textContent = err.message || "Operation failed";
+      }
+    });
+
+    function displayCardHistory(cardCode, history) {
+      const historySection = document.getElementById("cardHistorySection");
+      const historyTable = document.getElementById("historyTable");
+      const historyTableBody = document.getElementById("historyTableBody");
+      const noHistory = document.getElementById("noHistory");
+
+      if (history && history.length > 0) {
+        historyTableBody.innerHTML = history
+          .sort((a, b) => {
+            const aTime = a.done_at?.toDate?.() || new Date(0);
+            const bTime = b.done_at?.toDate?.() || new Date(0);
+            return bTime - aTime;
+          })
+          .map(
+            (h) => `
+          <tr>
+            <td>${h.done_at?.toDate?.().toLocaleString() || "-"}</td>
+            <td><strong>${h.action}</strong></td>
+            <td>${h.old_room_no || "-"}</td>
+            <td>${h.new_room_no || "-"}</td>
+            <td>${h.done_by}</td>
+            <td>${h.remarks}</td>
+          </tr>
+        `
+          )
+          .join("");
+        historyTable.style.display = "table";
+        noHistory.style.display = "none";
+        historySection.style.display = "block";
+      } else {
+        historyTable.style.display = "none";
+        noHistory.style.display = "block";
+        historySection.style.display = "block";
+      }
+    }
+  </script>
+</body>
+</html>

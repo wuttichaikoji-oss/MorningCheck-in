@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Restaurant - Breakfast Check-in</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🍽️ Restaurant - Breakfast Check-in</h1>
+      <div class="user-info">
+        <span id="userName">Not logged in</span>
+        <button id="logoutBtn" class="btn btn-secondary">Logout</button>
+        <a href="index.html" class="btn btn-secondary">Back</a>
+      </div>
+    </header>
+
+    <main>
+      <!-- Scanner Mode Selection -->
+      <div style="text-align: center; margin-bottom: 2rem;">
+        <h2>Select Mode</h2>
+        <button id="autoModeBtn" class="btn btn-primary role-btn">Auto Check-in</button>
+        <button id="manualModeBtn" class="btn btn-primary role-btn">Manual Review</button>
+      </div>
+
+      <!-- Auto Mode Section -->
+      <div id="autoModeSection" style="display:none;">
+        <div class="card">
+          <div class="card-header">
+            <h2>⚡ Auto Check-in Mode</h2>
+          </div>
+          <div class="card-body p-lg">
+            <p style="margin-bottom: 1rem; color: #666;">Scan card to automatically check in guest</p>
+            <div class="form-group">
+              <label for="autoCardCode">Card Code:</label>
+              <input type="text" id="autoCardCode" placeholder="Scan card..." autocomplete="off" autofocus>
+            </div>
+            <div id="autoResult" style="display:none;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Manual Mode Section -->
+      <div id="manualModeSection" style="display:none;">
+        <div class="grid grid-2">
+          <!-- Scan Card -->
+          <div class="card">
+            <div class="card-header">
+              <h2>🔍 Validate Card</h2>
+            </div>
+            <div class="card-body p-lg">
+              <p style="margin-bottom: 1rem; color: #666;">Scan card for review</p>
+              <div class="form-group">
+                <label for="manualCardCode">Card Code:</label>
+                <input type="text" id="manualCardCode" placeholder="Scan card..." autocomplete="off" autofocus>
+              </div>
+              <button id="manualValidateBtn" class="btn btn-primary btn-block">Validate</button>
+              <div id="manualError" class="error-msg"></div>
+            </div>
+          </div>
+
+          <!-- Validation Result -->
+          <div id="manualValidationResult" style="display:none;">
+            <div class="card">
+              <div class="card-header">
+                <h2>✓ Validation Result</h2>
+              </div>
+              <div class="card-body p-lg">
+                <div id="validationContent"></div>
+                <div class="flex gap-md" style="justify-content: flex-end; margin-top: 1rem;">
+                  <button id="rejectBtn" class="btn btn-error">Reject</button>
+                  <button id="confirmBtn" class="btn btn-success">Confirm Check-in</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Audit Log -->
+      <div id="auditLogSection" class="card" style="display:none;">
+        <div class="card-header">
+          <h2>📊 Check-in Log</h2>
+        </div>
+        <div class="card-body p-lg">
+          <table id="auditTable">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Room</th>
+                <th>Guest</th>
+                <th>Pax</th>
+                <th>Status</th>
+                <th>Card Code</th>
+              </tr>
+            </thead>
+            <tbody id="auditTableBody">
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+
+    <footer>
+      <p>© 2026 Restaurant Check-in System</p>
+    </footer>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+    import { getAuth, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+    import { getFirestore } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+    import { firebaseConfig } from "./firebase-config.js";
+    import {
+      handleRestaurantScan,
+      validateScan,
+      confirmManualCheckin,
+      getScanLogsByDate,
+      getAppConfig
+    } from "./app.js";
+
+    // Initialize Firebase
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const logoutBtn = document.getElementById("logoutBtn");
+    const userName = document.getElementById("userName");
+    const autoModeBtn = document.getElementById("autoModeBtn");
+    const manualModeBtn = document.getElementById("manualModeBtn");
+    const autoModeSection = document.getElementById("autoModeSection");
+    const manualModeSection = document.getElementById("manualModeSection");
+    const auditLogSection = document.getElementById("auditLogSection");
+    const autoCardCode = document.getElementById("autoCardCode");
+    const autoResult = document.getElementById("autoResult");
+    const manualCardCode = document.getElementById("manualCardCode");
+    const manualValidateBtn = document.getElementById("manualValidateBtn");
+    const manualError = document.getElementById("manualError");
+    const manualValidationResult = document.getElementById("manualValidationResult");
+    const validationContent = document.getElementById("validationContent");
+    const confirmBtn = document.getElementById("confirmBtn");
+    const rejectBtn = document.getElementById("rejectBtn");
+    const auditTable = document.getElementById("auditTable");
+    const auditTableBody = document.getElementById("auditTableBody");
+
+    let currentUser = null;
+    let currentValidation = null;
+    let auditLog = [];
+
+    // Auth state
+    onAuthStateChanged(auth, (user) => {
+      if (!user) {
+        window.location.href = "index.html";
+      } else {
+        currentUser = user;
+        userName.textContent = user.email;
+      }
+    });
+
+    // Logout
+    logoutBtn.addEventListener("click", async () => {
+      await signOut(auth);
+    });
+
+    // Mode selection
+    autoModeBtn.addEventListener("click", () => {
+      autoModeSection.style.display = "block";
+      manualModeSection.style.display = "none";
+      autoCardCode.focus();
+    });
+
+    manualModeBtn.addEventListener("click", () => {
+      autoModeSection.style.display = "none";
+      manualModeSection.style.display = "block";
+      manualCardCode.focus();
+    });
+
+    // Auto mode: scan and check in
+    autoCardCode.addEventListener("keypress", async (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+
+      const cardCode = autoCardCode.value.trim();
+      if (!cardCode) return;
+
+      autoResult.innerHTML = '<div class="spinner"></div>';
+      autoResult.style.display = "block";
+
+      try {
+        const result = await handleRestaurantScan({
+          db,
+          userId: currentUser.uid,
+          deviceName: "Restaurant Scanner",
+          cardCodeInput: cardCode,
+          checkinMode: "auto"
+        });
+
+        let html = "";
+        if (result.ok && result.result === "checked_in") {
+          html = `
+            <div class="scan-result valid">
+              <div class="scan-result-message">✅ Check-in Confirmed</div>
+              <div class="scan-result-details">
+                <p><strong>Room:</strong> ${result.room_no}</p>
+                <p><strong>Guest:</strong> ${result.guest_name}</p>
+                <p><strong>Pax:</strong> ${result.actual_pax}</p>
+                <p><strong>Package:</strong> ${result.package}</p>
+              </div>
+            </div>
+          `;
+          addToAuditLog({
+            room: result.room_no,
+            guest: result.guest_name,
+            pax: result.actual_pax,
+            status: "checked_in",
+            card: result.card_code
+          });
+        } else {
+          const statusClass = result.result === "already_checked_in" ? "warning" : "invalid";
+          const statusIcon = result.result === "already_checked_in" ? "⚠️" : "❌";
+          html = `
+            <div class="scan-result ${statusClass}">
+              <div class="scan-result-message">${statusIcon} ${result.result.replace(/_/g, " ").toUpperCase()}</div>
+              <div class="scan-result-details">
+                <p>${result.message}</p>
+                ${result.room_no ? `<p><strong>Room:</strong> ${result.room_no}</p>` : ""}
+                ${result.guest_name ? `<p><strong>Guest:</strong> ${result.guest_name}</p>` : ""}
+              </div>
+            </div>
+          `;
+        }
+        autoResult.innerHTML = html;
+        autoCardCode.value = "";
+        autoCardCode.focus();
+      } catch (err) {
+        autoResult.innerHTML = `
+          <div class="scan-result invalid">
+            <div class="scan-result-message">❌ Error</div>
+            <div class="scan-result-details">
+              <p>${err.message || "An error occurred"}</p>
+            </div>
+          </div>
+        `;
+        autoCardCode.value = "";
+      }
+    });
+
+    // Manual mode: validate first
+    manualValidateBtn.addEventListener("click", async () => {
+      manualError.textContent = "";
+      const cardCode = manualCardCode.value.trim();
+
+      if (!cardCode) {
+        manualError.textContent = "Please scan or enter card code";
+        return;
+      }
+
+      try {
+        const validation = await validateScan({
+          db,
+          userId: currentUser.uid,
+          deviceName: "Restaurant Scanner",
+          cardCodeInput: cardCode
+        });
+
+        currentValidation = validation;
+        displayValidationResult(validation);
+        manualValidationResult.style.display = "block";
+      } catch (err) {
+        manualError.textContent = err.message || "Validation error";
+      }
+    });
+
+    // Enter key for manual validation
+    manualCardCode.addEventListener("keypress", (e) => {
+      if (e.key === "Enter") manualValidateBtn.click();
+    });
+
+    // Manual mode: confirm check-in
+    confirmBtn.addEventListener("click", async () => {
+      if (!currentValidation || !currentValidation.ok) {
+        manualError.textContent = "Cannot confirm invalid scan";
+        return;
+      }
+
+      try {
+        const result = await confirmManualCheckin({
+          db,
+          userId: currentUser.uid,
+          deviceName: "Restaurant Scanner",
+          cardCodeInput: currentValidation.card_code
+        });
+
+        if (result.ok) {
+          manualValidationResult.innerHTML = `
+            <div class="card">
+              <div class="scan-result valid">
+                <div class="scan-result-message">✅ Check-in Confirmed</div>
+                <div class="scan-result-details">
+                  <p><strong>Room:</strong> ${result.room_no}</p>
+                  <p><strong>Guest:</strong> ${result.guest_name}</p>
+                  <p><strong>Pax:</strong> ${result.actual_pax}</p>
+                </div>
+              </div>
+            </div>
+          `;
+          addToAuditLog({
+            room: result.room_no,
+            guest: result.guest_name,
+            pax: result.actual_pax,
+            status: "checked_in",
+            card: result.card_code
+          });
+          manualCardCode.value = "";
+          manualCardCode.focus();
+          setTimeout(() => {
+            manualValidationResult.style.display = "none";
+            currentValidation = null;
+          }, 2000);
+        }
+      } catch (err) {
+        manualError.textContent = err.message || "Confirmation error";
+      }
+    });
+
+    // Manual mode: reject
+    rejectBtn.addEventListener("click", () => {
+      manualValidationResult.style.display = "none";
+      manualCardCode.value = "";
+      manualCardCode.focus();
+      currentValidation = null;
+      addToAuditLog({
+        room: currentValidation?.room_no || "-",
+        guest: currentValidation?.guest_name || "-",
+        pax: currentValidation?.actual_pax || 0,
+        status: "rejected",
+        card: currentValidation?.card_code || "-"
+      });
+    });
+
+    function displayValidationResult(validation) {
+      const statusClass = validation.ok ? "valid" : validation.result === "already_checked_in" ? "warning" : "invalid";
+      const statusIcon = validation.ok
+        ? "✅"
+        : validation.result === "already_checked_in"
+          ? "⚠️"
+          : "❌";
+
+      validationContent.innerHTML = `
+        <div class="scan-result ${statusClass}">
+          <div class="scan-result-message">${statusIcon} ${validation.result.replace(/_/g, " ").toUpperCase()}</div>
+          <div class="scan-result-details">
+            <p><strong>Message:</strong> ${validation.message}</p>
+            ${validation.room_no ? `<p><strong>Room:</strong> ${validation.room_no}</p>` : ""}
+            ${validation.guest_name ? `<p><strong>Guest:</strong> ${validation.guest_name}</p>` : ""}
+            ${validation.entitled_pax ? `<p><strong>Entitled Pax:</strong> ${validation.entitled_pax}</p>` : ""}
+            ${validation.package ? `<p><strong>Package:</strong> ${validation.package}</p>` : ""}
+          </div>
+        </div>
+      `;
+    }
+
+    function addToAuditLog(entry) {
+      const time = new Date().toLocaleTimeString();
+      auditLog.unshift({
+        time,
+        ...entry
+      });
+
+      const row = document.createElement("tr");
+      row.innerHTML = `
+        <td>${time}</td>
+        <td>${entry.room}</td>
+        <td>${entry.guest}</td>
+        <td>${entry.pax}</td>
+        <td><span class="badge badge-${entry.status === "checked_in" ? "success" : "error"}">${entry.status}</span></td>
+        <td>${entry.card}</td>
+      `;
+      auditTableBody.insertBefore(row, auditTableBody.firstChild);
+      auditLogSection.style.display = "block";
+
+      // Keep only last 10
+      while (auditTableBody.children.length > 10) {
+        auditTableBody.removeChild(auditTableBody.lastChild);
+      }
+    }
+  </script>
+</body>
+</html>

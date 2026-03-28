@@ -1,0 +1,23 @@
+{
+  "name": "breakfast-card-checkin",
+  "version": "1.0.0",
+  "description": "Hotel breakfast card check-in system with Firebase",
+  "type": "module",
+  "main": "app.js",
+  "scripts": {
+    "dev": "python -m http.server 8000",
+    "start": "python -m http.server 8000"
+  },
+  "keywords": [
+    "firebase",
+    "breakfast",
+    "checkin",
+    "barcode",
+    "hotel"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "firebase": "^10.7.0"
+  }
+}

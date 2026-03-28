@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Breakfast Card Check-in System</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🍳 Breakfast Card Check-in System</h1>
+      <div id="userInfo" class="user-info">
+        <span id="userName">Not logged in</span>
+        <button id="logoutBtn" class="btn btn-secondary" style="display:none;">Logout</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="loginSection" class="login-section">
+        <div class="login-card">
+          <h2>Login</h2>
+          <form id="loginForm">
+            <div class="form-group">
+              <label for="email">Email:</label>
+              <input type="email" id="email" name="email" required>
+            </div>
+            <div class="form-group">
+              <label for="password">Password:</label>
+              <input type="password" id="password" name="password" required>
+            </div>
+            <button type="submit" class="btn btn-primary">Login</button>
+            <div id="loginError" class="error-msg"></div>
+          </form>
+        </div>
+      </section>
+
+      <section id="mainSection" class="main-section" style="display:none;">
+        <div class="role-selector">
+          <h2>Select Role</h2>
+          <button id="foBtn" class="btn btn-primary role-btn">Front Office</button>
+          <button id="restaurantBtn" class="btn btn-primary role-btn">Restaurant</button>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>© 2026 Breakfast Card Check-in System</p>
+    </footer>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+    import { getFirestore } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+    import { firebaseConfig } from "./firebase-config.js";
+
+    // Initialize Firebase
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // Store references for later use
+    window.firebaseAuth = auth;
+    window.firebaseDB = db;
+
+    const loginForm = document.getElementById("loginForm");
+    const loginError = document.getElementById("loginError");
+    const logoutBtn = document.getElementById("logoutBtn");
+    const userName = document.getElementById("userName");
+    const foBtn = document.getElementById("foBtn");
+    const restaurantBtn = document.getElementById("restaurantBtn");
+
+    // Login handler
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("email").value;
+      const password = document.getElementById("password").value;
+
+      try {
+        loginError.textContent = "";
+        const userCredential = await signInWithEmailAndPassword(auth, email, password);
+        sessionStorage.setItem("userId", userCredential.user.uid);
+        // UI will update via onAuthStateChanged listener
+      } catch (error) {
+        loginError.textContent = error.message;
+      }
+    });
+
+    // Logout handler
+    logoutBtn.addEventListener("click", async () => {
+      await signOut(auth);
+      sessionStorage.removeItem("userId");
+    });
+
+    // Navigation
+    foBtn.addEventListener("click", () => {
+      window.location.href = "fo.html";
+    });
+
+    restaurantBtn.addEventListener("click", () => {
+      window.location.href = "restaurant.html";
+    });
+
+    // Auth state listener
+    onAuthStateChanged(auth, (user) => {
+      const loginSection = document.getElementById("loginSection");
+      const mainSection = document.getElementById("mainSection");
+
+      if (user) {
+        userName.textContent = user.email;
+        logoutBtn.style.display = "inline-block";
+        loginSection.style.display = "none";
+        mainSection.style.display = "block";
+      } else {
+        userName.textContent = "Not logged in";
+        logoutBtn.style.display = "none";
+        loginSection.style.display = "block";
+        mainSection.style.display = "none";
+      }
+    });
+  </script>
+</body>
+</html>
